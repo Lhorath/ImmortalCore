@@ -37,11 +37,18 @@ enum TimeConstants
 
 enum AccountTypes
 {
-    SEC_PLAYER         = 0,
-    SEC_MODERATOR      = 1,
-    SEC_GAMEMASTER     = 2,
-    SEC_ADMINISTRATOR  = 3,
-    SEC_CONSOLE        = 4                                  // must be always last in list, accounts must have less security level always also
+    SEC_PLAYER          = 0,            // Regular Player Accounts.
+    SEC_DONOR           = 1,            // Purely Cosmetic, Same Commands as Player, but has custom chat color.
+    SEC_GMPLAYER        = 2,            // GM's Player Accounts, Only To See Tickets Come In, But Not Interact with tickets. Same Chat color as donor
+    SEC_MODERATOR       = 3,            // Chat Moderator, Can have some commands, Can do tickets, no add items or send mail.
+    SEC_TRIALGM         = 4,            // Trial GM, Can have some commands, Can do tickets, some restrictions
+    SEC_PROMOSTAFF      = 5,            // Event Staff, Runs Custom Events / MARKETTING ETC
+    SEC_GAMEMASTER      = 6,            // Full GM, Can do everything.
+    SEC_LEGACYSTAFF     = 7,            // Full GM Powers, Can Do Everything. Retired/Inactive Staff No Longer Active, but still has powers to do everything.
+    SEC_DEVELOPER       = 8,            // Full administrative powers.
+    SEC_ADMINISTRATOR   = 9,            // Full administrative powers. Can Add/Remove Staff.
+    SEC_OWNER           = 10,           // Full administrative powers. Server Owner.
+    SEC_CONSOLE         = 11            // must be always last in list, accounts must have less security level always also
 };
 
 enum LocaleConstant : uint8

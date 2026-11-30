@@ -16,9 +16,54 @@
  */
 
 #include "ChatPackets.h"
+#include "Common.h"
 #include "Player.h"
 #include "RBAC.h"
 #include "WorldSession.h"
+
+namespace
+{
+    // Returns the colour prefix for an account level, or nullptr for no colour
+    char const* GetAccountColor(uint32 security)
+    {
+        switch (security)
+        {
+            case SEC_DONOR:         // 1 - Donor
+            case SEC_GMPLAYER:      // 2 - GM Player Account (same as Donor)
+                return "|cff9b59b6"; // Purple
+            case SEC_MODERATOR:     // 3 - Chat Moderator
+                return "|cff00ffff"; // Cyan
+            case SEC_TRIALGM:       // 4 - Trial GM
+                return "|cff1abc9c"; // Teal
+            case SEC_PROMOSTAFF:    // 5 - Promo / Event Staff
+                return "|cff3498db"; // Light Blue
+            case SEC_GAMEMASTER:    // 6 - Full GM
+                return "|cff00ff00"; // Green
+            case SEC_LEGACYSTAFF:   // 7 - Legacy Staff
+                return "|cfff1c40f"; // Yellow
+            case SEC_DEVELOPER:     // 8 - Developer
+                return "|cffe67e22"; // Orange
+            case SEC_ADMINISTRATOR: // 9 - Administrator
+                return "|cffff0000"; // Red
+            case SEC_OWNER:         // 10 - Owner
+                return "|cffffd700"; // Gold
+            case SEC_CONSOLE:       // 11 - Console
+                return "|cffffffff"; // White
+            case SEC_PLAYER:        // 0 - Regular Player
+            default:
+                return nullptr;
+        }
+    }
+
+    std::string ColorizeName(std::string const& name, uint32 security)
+    {
+        char const* color = GetAccountColor(security);
+        if (!color)
+            return name;
+
+        return std::string(color) + name + "|r";
+    }
+}
 
 void WorldPackets::Chat::ChatMessage::Read()
 {
@@ -102,8 +147,19 @@ void WorldPackets::Chat::Chat::SetSender(WorldObject const* sender, LocaleConsta
     if (Player const* playerSender = sender->ToPlayer())
     {
         ChatTag = playerSender->GetChatTag();
-        if (playerSender->GetSession()->HasPermission(rbac::RBAC_PERM_COMMAND_GM_CHAT))
+
+        WorldSession* session = playerSender->GetSession(); // HasPermission() is non-const
+        uint32 security = session->GetSecurity();
+
+        bool isGmChat = session->HasPermission(rbac::RBAC_PERM_COMMAND_GM_CHAT);
+        bool hasColor = GetAccountColor(security) != nullptr;
+
+        // Addon traffic must stay on the normal opcode or addons may break
+        if (_Language != LANG_ADDON && (isGmChat || hasColor))
+        {
             _worldPacket.SetOpcode(SMSG_GM_MESSAGECHAT);
+            SenderName = ColorizeName(SenderName, security);
+        }
     }
 }
 
