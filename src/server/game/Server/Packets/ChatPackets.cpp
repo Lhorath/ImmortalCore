@@ -23,6 +23,9 @@
 
 namespace
 {
+    // The client's own GM chat icon (same texture it uses for the normal GM tag)
+    char const* const GM_BADGE = "|TInterface\\ChatFrame\\UI-ChatIcon-Blizz.blp:12:20:0:0:32:16:4:28:0:16|t ";
+
     // Returns the colour prefix for an account level, or nullptr for no colour
     char const* GetAccountColor(uint32 security)
     {
@@ -136,52 +139,121 @@ void WorldPackets::Chat::Chat::Initialize(ChatMsg chatType, Language language, W
     // text, so colour codes cannot go in SenderName. Instead, for ranked
     // players we build the whole chat line ourselves (with the colour outside
     // the link data) and send it as a system message the client prints as-is.
+    // Because the client no longer sees a real chat message from the player,
+    // the <GM> badge (and channel number) have to be built into the line too.
     // ---------------------------------------------------------------------
     if (sender && _Language != LANG_ADDON)
     {
         if (Player const* playerSender = sender->ToPlayer())
         {
-            if (char const* color = GetAccountColor(playerSender->GetSession()->GetSecurity()))
+            WorldSession* session = playerSender->GetSession(); // HasPermission() is non-const
+
+            if (char const* color = GetAccountColor(session->GetSecurity()))
             {
-                char const* verb = nullptr;
+                char const* prefix = "";
+                char const* verb = ": ";
                 char const* textColor = "|cffffffff";
+                bool isChannel = false;
+                bool monsterType = false; // send as creature speech: real name colouring + bubble
+                bool supported = true;
 
                 switch (chatType)
                 {
                     case CHAT_MSG_SAY:
-                        verb = " says: ";
+                        monsterType = true;
                         textColor = "|cffffffff";
                         break;
                     case CHAT_MSG_YELL:
-                        verb = " yells: ";
+                        monsterType = true;
                         textColor = "|cffff4040";
                         break;
+                    case CHAT_MSG_WHISPER:  // incoming whisper only (WHISPER_INFORM is left alone)
+                        verb = " whispers: ";
+                        textColor = "|cffff80ff";
+                        break;
                     case CHAT_MSG_PARTY:
+                        prefix = "[Party] ";
+                        textColor = "|cffaaaaff";
+                        break;
                     case CHAT_MSG_PARTY_LEADER:
-                        verb = ": ";
+                        prefix = "[Party Leader] ";
                         textColor = "|cffaaaaff";
                         break;
                     case CHAT_MSG_GUILD:
-                        verb = ": ";
+                        prefix = "[Guild] ";
                         textColor = "|cff40ff40";
                         break;
+                    case CHAT_MSG_OFFICER:
+                        prefix = "[Officer] ";
+                        textColor = "|cff40c040";
+                        break;
+                    case CHAT_MSG_RAID:
+                        prefix = "[Raid] ";
+                        textColor = "|cffff7f00";
+                        break;
+                    case CHAT_MSG_RAID_LEADER:
+                        prefix = "[Raid Leader] ";
+                        textColor = "|cffff7f00";
+                        break;
+                    case CHAT_MSG_CHANNEL:
+                        isChannel = true;
+                        textColor = "|cffffc0c0";
+                        supported = !_Channel.empty();
+                        break;
                     default:
-                        break; // everything else (whispers, channels, emotes, raid...) is left untouched
+                        supported = false; // everything else is left untouched
+                        break;
                 }
 
-                if (verb)
+                if (supported)
                 {
-                    // Colour sits OUTSIDE the link data: |Hplayer:Name|h|cffCOLOR[Name]|r|h
-                    std::string link = "|Hplayer:" + SenderName + "|h" + color + "[" + SenderName + "]|r|h";
+                    std::string name = SenderName;
                     std::string originalText(ChatText);
 
-                    ChatText = textColor + link + textColor + verb + originalText + "|r";
+                    // GM badge: only while the player's GM chat tag is switched on (.gm chat on/off)
+                    bool showBadge = (ChatTag & CHAT_TAG_GM) != 0;
+
+                    // Say / Yell: send as creature speech from the player's own GUID.
+                    // The client prints the name as plain text (no hyperlink), so colour codes are
+                    // valid, and keeping the GUID lets the chat bubble attach to the player.
+                    if (monsterType)
+                    {
+                        SenderName = std::string(showBadge ? GM_BADGE : "") + color + "[" + name + "]|r";
+                        ChatText = textColor + originalText + "|r";
+                        SlashCmd = (chatType == CHAT_MSG_SAY) ? CHAT_MSG_MONSTER_SAY : CHAT_MSG_MONSTER_YELL;
+                        _Language = LANG_UNIVERSAL;
+                        ChatTag = CHAT_TAG_NONE;
+                        _Channel.clear();
+                        _worldPacket.SetOpcode(SMSG_MESSAGECHAT);
+                        return;
+                    }
+
+                    std::string line = textColor;
+
+                    // Channel header, e.g. [General] (the client's channel number is not known server-side)
+                    if (isChannel)
+                        line += "|Hchannel:" + _Channel + "|h[" + _Channel + "]|h ";
+
+                    line += prefix;
+
+                    if (showBadge)
+                        line += GM_BADGE;
+
+                    // Colour sits OUTSIDE the link data: |Hplayer:Name|h|cffCOLOR[Name]|r|h
+                    line += "|Hplayer:" + name + "|h" + color + "[" + name + "]|r|h";
+                    line += textColor;
+                    line += verb;
+                    line += originalText;
+                    line += "|r";
+
+                    ChatText = line;
 
                     // Send as a plain system message so the client prints it unmodified
                     SlashCmd = CHAT_MSG_SYSTEM;
                     SenderGUID.Clear();
                     SenderName.clear();
                     ChatTag = CHAT_TAG_NONE;
+                    _Channel.clear();
                     _worldPacket.SetOpcode(SMSG_MESSAGECHAT);
                 }
             }

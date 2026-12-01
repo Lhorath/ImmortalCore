@@ -1,12 +1,12 @@
--- Change all occurrences of world_database to your world database name.
--- Change all occurrences of characters_database to your characters database name.
+-- Change all occurrences of modern_woi_world_development to your world database name.
+-- Change all occurrences of modern_woi_characters_development to your characters database name.
 
 -- This SQL will first store all quest items in a table. The table is temporary and is automatically deleted once SQL client disconnects.
 -- It then selects all completed quests of a player and inserts the reward items of that quest to the player account's transmog library.
 
-USE world_database;
+USE modern_woi_world_development;
 
-CREATE TEMPORARY TABLE IF NOT EXISTS characters_database.transmog__quest_reward_items (INDEX(ID)) AS (
+CREATE TEMPORARY TABLE IF NOT EXISTS modern_woi_characters_development.transmog__quest_reward_items (INDEX(ID)) AS (
 SELECT * FROM (
 SELECT quest_template.id AS ID, RewardChoiceItemID1 AS RewardItemID FROM quest_template WHERE RewardChoiceItemID1 <> 0 AND RewardChoiceItemQuantity1 <> 0
 UNION
@@ -30,6 +30,6 @@ SELECT quest_template.id AS ID, RewardItem4 AS RewardItemID FROM quest_template 
 ) x
 );
 
-USE characters_database;
+USE modern_woi_characters_development;
 
 REPLACE INTO custom_account_transmog (accountid, `type`, entry) SELECT c.account, 0, tqri.RewardItemID FROM transmog__quest_reward_items tqri INNER JOIN character_queststatus_rewarded cqr ON tqri.ID = cqr.quest INNER JOIN characters c ON c.guid = cqr.guid;
