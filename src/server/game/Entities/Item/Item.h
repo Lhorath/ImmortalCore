@@ -87,7 +87,7 @@ class TC_GAME_API Item : public Object
 
         void SetExpiration(uint32 expiration) { SetUInt32Value(ITEM_FIELD_DURATION, expiration); }
 
-        void SetBinding(bool val) { ApplyModFlag(ITEM_FIELD_FLAGS, ITEM_FIELD_FLAG_SOULBOUND, val); }
+        void SetBinding(bool val);
         bool HasItemFlag(ItemFieldFlags flag) const { return HasFlag(ITEM_FIELD_FLAGS, flag); }
         void SetItemFlag(ItemFieldFlags flags) { SetFlag(ITEM_FIELD_FLAGS, flags); }
         void RemoveItemFlag(ItemFieldFlags flags) { RemoveFlag(ITEM_FIELD_FLAGS, flags); }
@@ -220,6 +220,11 @@ class TC_GAME_API Item : public Object
         void ClearSoulboundTradeable(Player* currentOwner);
         bool CheckSoulboundTradeExpire();
 
+        void SetTransmog(uint32 entry) { transmog = GetEntry() == entry ? 0 : entry; }
+        void SetEnchant(uint32 entry) { enchant = GetEnchantmentId(PERM_ENCHANTMENT_SLOT) == entry ? 0 : entry; }
+        uint32 GetTransmog() const { return transmog; }
+        uint32 GetEnchant() const { return enchant; }
+
         void BuildUpdate(UpdateDataMapType&) override;
 
         bool AddToObjectUpdate() override;
@@ -248,5 +253,7 @@ class TC_GAME_API Item : public Object
         uint32 m_paidMoney;
         uint32 m_paidExtendedCost;
         GuidSet allowedGUIDs;
+        uint32 transmog = 0;
+        uint32 enchant = 0;
 };
 #endif

@@ -15,6 +15,7 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "Transmogrification.h"
 #include "Player.h"
 #include "AccountMgr.h"
 #include "AchievementMgr.h"
@@ -3984,7 +3985,7 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
                     do
                     {
                         Field* fields = resultItems->Fetch();
-                        uint32 mailId = fields[14].GetUInt32();
+                        uint32 mailId = fields[16].GetUInt32();
                         if (Item* mailItem = _LoadMailedItem(playerguid, nullptr, mailId, nullptr, fields))
                             itemsByMail[mailId].push_back(mailItem);
 
@@ -4079,6 +4080,10 @@ void Player::DeleteFromDB(ObjectGuid playerguid, uint32 accountId, bool updateRe
             }
 
             stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_CHARACTER);
+            stmt->setUInt32(0, guid);
+            trans->Append(stmt);
+
+            stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_TRANSMOG_SETS);
             stmt->setUInt32(0, guid);
             trans->Append(stmt);
 
@@ -11652,6 +11657,7 @@ Item* Player::StoreNewItem(ItemPosCountVec const& pos, uint32 itemId, bool updat
             stmt->setString(1, ss.str());
             CharacterDatabase.Execute(stmt);
         }
+        Transmogrification::instance().AddToCollection(this, item);
     }
     return item;
 }
@@ -11691,6 +11697,8 @@ Item* Player::_StoreItem(uint16 pos, Item* pItem, uint32 count, bool clone, bool
 
     TC_LOG_DEBUG("entities.player.items", "Player::_StoreItem: Player '{}' ({}), Bag: {}, Slot: {}, Item: {} ({}), Count: {}",
         GetName(), GetGUID().ToString(), bag, slot, pItem->GetEntry(), pItem->GetGUID().ToString(), count);
+
+    Transmogrification::instance().AddToCollection(this, pItem);
 
     Item* pItem2 = GetItemByPos(bag, slot);
 
@@ -11791,6 +11799,7 @@ Item* Player::EquipNewItem(uint16 pos, uint32 item, bool update)
     if (Item* pItem = Item::CreateItem(item, 1, this))
     {
         UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_RECEIVE_EPIC_ITEM, item, 1);
+        Transmogrification::instance().AddToCollection(this, pItem);
         Item* equippedItem = EquipItem(pos, pItem, update);
         ItemAddedQuestCheck(item, 1);
         return equippedItem;
@@ -11940,8 +11949,26 @@ void Player::SetVisibleItemSlot(uint8 slot, Item* pItem)
 {
     if (pItem)
     {
-        SetUInt32Value(PLAYER_VISIBLE_ITEM_1_ENTRYID + (slot * 2), pItem->GetEntry());
-        SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (slot * 2), 0, pItem->GetEnchantmentId(PERM_ENCHANTMENT_SLOT));
+        if (uint32 entry = pItem->GetTransmog())
+        {
+            if (entry == InvisibleEntry)
+                entry = 0;
+            if (entry == NormalEntry)
+                entry = pItem->GetEntry();
+            SetUInt32Value(PLAYER_VISIBLE_ITEM_1_ENTRYID + (slot * 2), entry);
+        }
+        else
+            SetUInt32Value(PLAYER_VISIBLE_ITEM_1_ENTRYID + (slot * 2), pItem->GetEntry());
+        if (uint32 entry = pItem->GetEnchant())
+        {
+            if (entry == InvisibleEntry)
+                entry = 0;
+            if (entry == NormalEntry)
+                entry = pItem->GetEnchantmentId(PERM_ENCHANTMENT_SLOT);
+            SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (slot * 2), 0, entry);
+        }
+        else
+            SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (slot * 2), 0, pItem->GetEnchantmentId(PERM_ENCHANTMENT_SLOT));
         SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (slot * 2), 1, pItem->GetEnchantmentId(TEMP_ENCHANTMENT_SLOT));
     }
     else
@@ -12070,6 +12097,8 @@ void Player::MoveItemFromInventory(uint8 bag, uint8 slot, bool update)
 {
     if (Item* it = GetItemByPos(bag, slot))
     {
+        it->SetTransmog(0);
+        it->SetEnchant(0);
         RemoveItem(bag, slot, update);
         ItemRemovedQuestCheck(it->GetEntry(), it->GetCount());
         it->SetNotRefundable(this, false);
@@ -12109,6 +12138,7 @@ void Player::MoveItemToInventory(ItemPosCountVec const& dest, Item* pItem, bool 
     // update quest counters
     ItemAddedQuestCheck(itemId, count);
     UpdateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_RECEIVE_EPIC_ITEM, itemId, count);
+    Transmogrification::instance().AddToCollection(this, pLastItem);
 }
 
 void Player::DestroyItem(uint8 bag, uint8 slot, bool update)
@@ -13770,7 +13800,19 @@ void Player::ApplyEnchantment(Item* item, EnchantmentSlot slot, bool apply, bool
 
     // visualize enchantment at player and equipped items
     if (slot == PERM_ENCHANTMENT_SLOT)
-        SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (item->GetSlot() * 2), 0, apply ? item->GetEnchantmentId(slot) : 0);
+    {
+        uint32 entry = item->GetEnchant();
+        if (apply && entry)
+        {
+            if (entry == InvisibleEntry)
+                entry = 0;
+            if (entry == NormalEntry)
+                entry = item->GetEnchantmentId(PERM_ENCHANTMENT_SLOT);
+            SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (item->GetSlot() * 2), 0, entry);
+        }
+        else
+            SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (item->GetSlot() * 2), 0, apply ? item->GetEnchantmentId(slot) : 0);
+    }
 
     if (slot == TEMP_ENCHANTMENT_SLOT)
         SetUInt16Value(PLAYER_VISIBLE_ITEM_1_ENCHANTMENT + (item->GetSlot() * 2), 1, apply ? item->GetEnchantmentId(slot) : 0);
@@ -14903,9 +14945,12 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
                 }
                 else if (quest->IsDFQuest())
                     SendItemRetrievalMail(itemId, quest->RewardItemCount[i]);
-            }
-        }
-    }
+                if (quest->RewardItemCount[i]) {
+                    Transmogrification::instance().AddToCollection(this, sObjectMgr->GetItemTemplate(quest->RewardItemId[i]));
+                }
+              }
+          }
+      }
 
     if (quest->GetRewChoiceItemsCount() > 0)
     {
@@ -14916,6 +14961,11 @@ void Player::RewardQuest(Quest const* quest, uint32 reward, Object* questGiver, 
             {
                 Item* item = StoreNewItem(dest, itemId, true, GenerateItemRandomPropertyId(itemId));
                 SendNewItem(item, quest->RewardChoiceItemCount[reward], true, false, false, false);
+            }
+        }
+        for (uint32 reward = 0; reward < quest->GetRewChoiceItemsCount(); ++reward) {
+            if (quest->RewardChoiceItemCount[reward]) {
+                Transmogrification::instance().AddToCollection(this, sObjectMgr->GetItemTemplate(quest->RewardChoiceItemId[reward]));
             }
         }
     }
@@ -17487,6 +17537,72 @@ bool Player::LoadFromDB(ObjectGuid guid, CharacterDatabaseQueryHolder const& hol
     // must be before inventory (some items required reputation check)
     m_reputationMgr->LoadFromDB(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_REPUTATION));
 
+    if (auto result = holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_TRANSMOG))
+    {
+        do
+        {
+            Field* fields = result->Fetch();
+            uint32 type = fields[0].GetUInt32();
+            uint32 entry = fields[1].GetUInt32();
+            switch (type)
+            {
+            case TRANSMOG_TYPE_ITEM:
+            case TRANSMOG_TYPE_ENCHANT:
+                break;
+            default:
+                TC_LOG_ERROR("custom.transmog", "Account {} has transmog with unknown type {} in custom_account_transmog, ignoring", GetSession()->GetAccountId(), type);
+                continue;
+            }
+            transmogrification_appearances[type].insert(entry);
+        } while (result->NextRow());
+    }
+
+    if (auto result = holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_TRANSMOG_SETS))
+    {
+        do
+        {
+            Field* field = result->Fetch();
+            uint8 PresetID = field[0].GetUInt8();
+            std::string SetName = field[1].GetString();
+            std::istringstream SetData(field[2].GetString());
+
+            presetMap[PresetID].name = SetName;
+
+            uint32 slot;
+            uint32 entry;
+            uint32 type;
+            while (SetData >> slot >> entry >> type)
+            {
+                if (slot >= EQUIPMENT_SLOT_END)
+                {
+                    TC_LOG_ERROR("custom.transmog", "Set has invalid slot {} (Owner: {}, PresetID: {}), ignoring.", slot, GetGUID().GetCounter(), uint32(PresetID));
+                    continue;
+                }
+                switch (type)
+                {
+                case TRANSMOG_TYPE_ITEM:
+                    if (!sObjectMgr->GetItemTemplate(entry))
+                    {
+                        TC_LOG_ERROR("custom.transmog", "Set has invalid item entry {} (Owner: {}, PresetID: {}), ignoring.", entry, GetGUID().GetCounter(), uint32(PresetID));
+                        continue;
+                    }
+                    break;
+                case TRANSMOG_TYPE_ENCHANT:
+                    if (!sSpellItemEnchantmentStore.LookupEntry(entry))
+                    {
+                        TC_LOG_ERROR("custom.transmog", "Set has invalid enchant entry {} (Owner: {}, PresetID: {}), ignoring.", entry, GetGUID().GetCounter(), uint32(PresetID));
+                        continue;
+                    }
+                    break;
+                default:
+                    TC_LOG_ERROR("custom.transmog", "Set has invalid transmog type {} (Owner: {}, PresetID: {}), ignoring.", type, GetGUID().GetCounter(), uint32(PresetID));
+                    continue;
+                }
+                presetMap[PresetID].data.push_back(std::make_tuple(static_cast<uint8>(slot), static_cast<uint32>(entry), static_cast<AppearanceType>(type)));
+            }
+        } while (result->NextRow());
+    }
+
     _LoadInventory(holder.GetPreparedResult(PLAYER_LOGIN_QUERY_LOAD_INVENTORY), time_diff);
 
     // update items with duration and realtime
@@ -17827,8 +17943,8 @@ void Player::LoadCorpse(PreparedQueryResult result)
 void Player::_LoadInventory(PreparedQueryResult result, uint32 timeDiff)
 {
     //           0          1            2                3      4         5        6      7             8                 9          10          11    12
-    // SELECT guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text,
-    //         13    14
+    // SELECT guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text, transmog, enchant,
+    //         15    16
     //        bag, slot
     // FROM character_inventory ci
     // JOIN item_instance ii ON ci.item = ii.guid
@@ -17856,8 +17972,8 @@ void Player::_LoadInventory(PreparedQueryResult result, uint32 timeDiff)
             Field* fields = result->Fetch();
             if (Item* item = _LoadItem(trans, zoneId, timeDiff, fields))
             {
-                ObjectGuid bagGuid = fields[13].GetUInt32() ? ObjectGuid::Create<HighGuid::Item>(fields[13].GetUInt32()) : ObjectGuid::Empty;
-                uint8 slot = fields[14].GetUInt8();
+                ObjectGuid bagGuid = fields[15].GetUInt32() ? ObjectGuid::Create<HighGuid::Item>(fields[15].GetUInt32()) : ObjectGuid::Empty;
+                uint8 slot = fields[16].GetUInt8();
 
                 InventoryResult err = EQUIP_ERR_OK;
                 // Item is not in bag
@@ -17974,6 +18090,14 @@ Item* Player::_LoadItem(CharacterDatabaseTransaction trans, uint32 zoneId, uint3
         item = NewItemOrBag(proto);
         if (item->LoadFromDB(itemGuid, GetGUID(), fields, itemEntry))
         {
+            auto const transmog = item->GetTransmog();
+            bool hasTemplate = transmog != NormalEntry && transmog != InvisibleEntry;
+            if (transmog && hasTemplate) {
+                auto source = sObjectMgr->GetItemTemplate(transmog);
+                if (!source || Transmogrification::instance().CannotTransmogrifyItemWithItem(this, proto, source, false))
+                    item->SetTransmog(0); // Player swapped factions? Or settings changed.
+            }
+
             CharacterDatabasePreparedStatement* stmt;
 
             // Do not allow to have item limited to another map/zone in alive state
@@ -18119,7 +18243,7 @@ Item* Player::_LoadMailedItem(ObjectGuid const& playerGuid, Player* player, uint
 
     Item* item = NewItemOrBag(proto);
 
-    ObjectGuid ownerGuid = fields[13].GetUInt32() ? ObjectGuid::Create<HighGuid::Player>(fields[13].GetUInt32()) : ObjectGuid::Empty;
+    ObjectGuid ownerGuid = fields[15].GetUInt32() ? ObjectGuid::Create<HighGuid::Player>(fields[15].GetUInt32()) : ObjectGuid::Empty;
     if (!item->LoadFromDB(itemGuid, ownerGuid, fields, itemEntry))
     {
         TC_LOG_ERROR("entities.player", "Player::_LoadMailedItems: Item (GUID: {}) in mail ({}) doesn't exist, deleted from mail.", itemGuid, mailId);
@@ -18190,7 +18314,7 @@ void Player::_LoadMail(PreparedQueryResult mailsResult, PreparedQueryResult mail
         do
         {
             Field* fields = mailItemsResult->Fetch();
-            uint32 mailId = fields[14].GetUInt32();
+            uint32 mailId = fields[16].GetUInt32();
             _LoadMailedItem(GetGUID(), this, mailId, mailById[mailId], fields);
         } while (mailItemsResult->NextRow());
     }
@@ -19276,6 +19400,24 @@ void Player::SaveToDB(CharacterDatabaseTransaction trans, bool create /* = false
     }
 
     trans->Append(stmt);
+
+    stmt = CharacterDatabase.GetPreparedStatement(CHAR_DEL_TRANSMOG_SETS);
+    stmt->setUInt32(0, GetGUID().GetCounter());
+    trans->Append(stmt);
+    for (auto&& it : presetMap)
+    {
+        if (it.second.data.empty())
+            continue;
+        std::ostringstream ss;
+        for (auto const & v : it.second.data)
+            ss << static_cast<uint32>(std::get<uint8>(v)) << ' ' << std::get<uint32>(v) << ' ' << static_cast<uint32>(std::get<AppearanceType>(v)) << ' ';
+        stmt = CharacterDatabase.GetPreparedStatement(CHAR_REP_TRANSMOG_SETS);
+        stmt->setUInt32(0, GetGUID().GetCounter());
+        stmt->setUInt8(1, it.first);
+        stmt->setString(2, it.second.name);
+        stmt->setString(3, ss.str());
+        trans->Append(stmt);
+    }
 
     if (m_fishingSteps != 0)
     {
@@ -23386,7 +23528,12 @@ void Player::AutoUnequipOffhandIfNeed(bool force /*= false*/)
     }
     else
     {
+        uint32 transmog = offItem->GetTransmog();
+        uint32 enchant = offItem->GetEnchant();
         MoveItemFromInventory(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND, true);
+        offItem->SetTransmog(transmog);
+        offItem->SetEnchant(enchant);
+
         CharacterDatabaseTransaction trans = CharacterDatabase.BeginTransaction();
         offItem->DeleteFromInventoryDB(trans);                   // deletes item from character's inventory
         offItem->SaveToDB(trans);                                // recursive and not have transaction guard into self, item not in inventory and can be save standalone

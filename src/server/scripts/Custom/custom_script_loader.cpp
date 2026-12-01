@@ -19,11 +19,14 @@
 
 // TeleNPC
 void AddSC_tele_npc_vote();
+void void AddSC_Transmogrification();
 
 // The name of this function should match:
 // void Add${NameOfDirectory}Scripts()
 void AddCustomScripts()
 {
-    // Adding the first attempt at porting telenpc to modern trinity core.
+    // Add the World of Immortality Custom Vote-Enabled Teleporter NPC
     AddSC_tele_npc_vote();
+    // Add Rochet2 Transmogrification
+    AddSC_Transmogrification();
 }
