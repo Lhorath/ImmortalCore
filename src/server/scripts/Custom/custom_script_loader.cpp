@@ -19,7 +19,7 @@
 
 // TeleNPC
 void AddSC_tele_npc_vote();
-void void AddSC_Transmogrification();
+void AddSC_Transmogrification();
 
 // The name of this function should match:
 // void Add${NameOfDirectory}Scripts()
