@@ -30,38 +30,29 @@ namespace
         {
             case SEC_DONOR:         // 1 - Donor
             case SEC_GMPLAYER:      // 2 - GM Player Account (same as Donor)
-                return "|cff9b59b6"; // Purple
+                return "|cffa335ee"; // Epic Purple
             case SEC_MODERATOR:     // 3 - Chat Moderator
-                return "|cff00ffff"; // Cyan
+                return "|cff00ccff"; // Blizzard GM / Heirloom Blue
             case SEC_TRIALGM:       // 4 - Trial GM
-                return "|cff1abc9c"; // Teal
+                return "|cff00ff96"; // Jade Green
             case SEC_PROMOSTAFF:    // 5 - Promo / Event Staff
-                return "|cff3498db"; // Light Blue
+                return "|cffff69b4"; // Event Pink
             case SEC_GAMEMASTER:    // 6 - Full GM
-                return "|cff00ff00"; // Green
+                return "|cff1eff00"; // Uncommon Green
             case SEC_LEGACYSTAFF:   // 7 - Legacy Staff
-                return "|cfff1c40f"; // Yellow
+                return "|cffe6cc80"; // Artifact Tan
             case SEC_DEVELOPER:     // 8 - Developer
-                return "|cffe67e22"; // Orange
+                return "|cffff8000"; // Legendary Orange
             case SEC_ADMINISTRATOR: // 9 - Administrator
-                return "|cffff0000"; // Red
+                return "|cffff2020"; // Bright Red
             case SEC_OWNER:         // 10 - Owner
-                return "|cffffd700"; // Gold
+                return "|cffffd100"; // System Gold
             case SEC_CONSOLE:       // 11 - Console
-                return "|cffffffff"; // White
+                return "|cff5865f2"; // Discord Purple (Blurple)
             case SEC_PLAYER:        // 0 - Regular Player
             default:
                 return nullptr;
         }
-    }
-
-    std::string ColorizeName(std::string const& name, uint32 security)
-    {
-        char const* color = GetAccountColor(security);
-        if (!color)
-            return name;
-
-        return std::string(color) + name + "|r";
     }
 }
 
@@ -137,6 +128,65 @@ void WorldPackets::Chat::Chat::Initialize(ChatMsg chatType, Language language, W
         // or separately in addonPrefix argument (server initiated send) to minimize API difference between 3.3.5 and master branch
         ChatText.insert(0, 1, '\t').insert(0, addonPrefix);
     }
+
+    // ---------------------------------------------------------------------
+    // Custom rank name colouring
+    //
+    // The client uses the sender name both as hyperlink data and as display
+    // text, so colour codes cannot go in SenderName. Instead, for ranked
+    // players we build the whole chat line ourselves (with the colour outside
+    // the link data) and send it as a system message the client prints as-is.
+    // ---------------------------------------------------------------------
+    if (sender && _Language != LANG_ADDON)
+    {
+        if (Player const* playerSender = sender->ToPlayer())
+        {
+            if (char const* color = GetAccountColor(playerSender->GetSession()->GetSecurity()))
+            {
+                char const* verb = nullptr;
+                char const* textColor = "|cffffffff";
+
+                switch (chatType)
+                {
+                    case CHAT_MSG_SAY:
+                        verb = " says: ";
+                        textColor = "|cffffffff";
+                        break;
+                    case CHAT_MSG_YELL:
+                        verb = " yells: ";
+                        textColor = "|cffff4040";
+                        break;
+                    case CHAT_MSG_PARTY:
+                    case CHAT_MSG_PARTY_LEADER:
+                        verb = ": ";
+                        textColor = "|cffaaaaff";
+                        break;
+                    case CHAT_MSG_GUILD:
+                        verb = ": ";
+                        textColor = "|cff40ff40";
+                        break;
+                    default:
+                        break; // everything else (whispers, channels, emotes, raid...) is left untouched
+                }
+
+                if (verb)
+                {
+                    // Colour sits OUTSIDE the link data: |Hplayer:Name|h|cffCOLOR[Name]|r|h
+                    std::string link = "|Hplayer:" + SenderName + "|h" + color + "[" + SenderName + "]|r|h";
+                    std::string originalText(ChatText);
+
+                    ChatText = textColor + link + textColor + verb + originalText + "|r";
+
+                    // Send as a plain system message so the client prints it unmodified
+                    SlashCmd = CHAT_MSG_SYSTEM;
+                    SenderGUID.Clear();
+                    SenderName.clear();
+                    ChatTag = CHAT_TAG_NONE;
+                    _worldPacket.SetOpcode(SMSG_MESSAGECHAT);
+                }
+            }
+        }
+    }
 }
 
 void WorldPackets::Chat::Chat::SetSender(WorldObject const* sender, LocaleConstant locale)
@@ -149,17 +199,10 @@ void WorldPackets::Chat::Chat::SetSender(WorldObject const* sender, LocaleConsta
         ChatTag = playerSender->GetChatTag();
 
         WorldSession* session = playerSender->GetSession(); // HasPermission() is non-const
-        uint32 security = session->GetSecurity();
-
-        bool isGmChat = session->HasPermission(rbac::RBAC_PERM_COMMAND_GM_CHAT);
-        bool hasColor = GetAccountColor(security) != nullptr;
 
         // Addon traffic must stay on the normal opcode or addons may break
-        if (_Language != LANG_ADDON && (isGmChat || hasColor))
-        {
+        if (_Language != LANG_ADDON && session->HasPermission(rbac::RBAC_PERM_COMMAND_GM_CHAT))
             _worldPacket.SetOpcode(SMSG_GM_MESSAGECHAT);
-            SenderName = ColorizeName(SenderName, security);
-        }
     }
 }
 
