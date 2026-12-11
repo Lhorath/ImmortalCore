@@ -206,6 +206,8 @@ static constexpr TeleLocation TeleLocations[] =
     {  9050, 571, 8976.24f, -1281.33f, 1059.01f, 0.58f }, // Ulduar
     {  9055, 571, 5679.82f, 486.80f, 652.40f, 4.08f }, // Violet Hold
     {  9060, 571, 5440.11f, 2840.76f, 420.42f, 0.01f }, // Vault of Archavon
+    // ---- Vote-only ----
+    {  3505,   1, -8628.705078f, 1973.574219f, 100.720917f, 0.360518f }, // Vote / Transmog Mall
 };
 
 static TeleLocation const* FindLocation(uint32 action)
@@ -215,6 +217,19 @@ static TeleLocation const* FindLocation(uint32 action)
             return &loc;
     return nullptr;
 }
+
+// "Buff Me": the usual level 80 dungeon group buffs (no drums, no raid-wide effects like Bloodlust)
+static constexpr uint32 BuffSpells[] =
+{
+    48162, // Prayer of Fortitude
+    48074, // Prayer of Spirit
+    48170, // Prayer of Shadow Protection
+    48470, // Gift of the Wild
+    43002, // Arcane Brilliance
+    20217, // Blessing of Kings
+    48932, // Blessing of Might
+    48936, // Blessing of Wisdom
+};
 
 static void Tell(Player* player, char const* text)
 {
@@ -274,6 +289,7 @@ private:
                 ? "|TInterface\\Icons\\Achievement_PVP_H_16:35:35:-22:0|t|cff0000ffAlliance vs Horde PvP|r"
                 : "|TInterface\\Icons\\Achievement_PVP_A_16:35:35:-22:0|t|cff0000ffAlliance vs Horde PvP|r", GOSSIP_SENDER_MAIN, 3500);
             AddGossipItemFor(player, GOSSIP_ICON_BATTLE, "|TInterface\\Icons\\INV_Misc_GroupLooking:35:35:-22:0|t|cff0000ffGuild House|r", GOSSIP_SENDER_MAIN, 10010);
+            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\INV_Misc_Bag_10:35:35:-22:0|t|cff0000ffVote / Transmog Mall|r", GOSSIP_SENDER_MAIN, 3505);
         }
 
         SendGossipMenuFor(player, DEFAULT_GOSSIP_MESSAGE, me->GetGUID());
@@ -286,7 +302,7 @@ private:
         TeleVote::GuildHouse house{};
         if (!TeleVote::GetGuildHouse(player, house))
         {
-            me->Say(TeleVote::MSG_NO_GUILD_HOUSE, LANG_UNIVERSAL, player);
+            me->Whisper(TeleVote::MSG_NO_GUILD_HOUSE, LANG_UNIVERSAL, player);
             return;
         }
 
@@ -473,6 +489,7 @@ private:
 
             case 4000: // Player Tools
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\Spell_Holy_LayOnHands:35:35:-22:0|t|cff0000ffHeal Me!|r", GOSSIP_SENDER_MAIN, 10030);
+                AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\Spell_Holy_PrayerOfFortitude:35:35:-22:0|t|cff0000ffBuff Me|r", GOSSIP_SENDER_MAIN, 10035);
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\Achievement_General:35:35:-22:0|t|cff0000ffReset Talent Points|r", GOSSIP_SENDER_MAIN, 4010);
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\Ability_Hunter_BeastTraining:35:35:-22:0|t|cff0000ffReset Pet Talent Points|r", GOSSIP_SENDER_MAIN, 4015);
                 AddGossipItemFor(player, GOSSIP_ICON_INTERACT_2, "|TInterface\\Icons\\Spell_Holy_GuardianSpirit:35:35:-22:0|t|cff0000ffRemove Resurrect Sickness|r", GOSSIP_SENDER_MAIN, 4020);
@@ -555,6 +572,18 @@ private:
                 else
                     player->ResurrectPlayer(1.0f);
                 CloseGossipMenuFor(player);
+                break;
+
+            case 10035: // Buff me
+                CloseGossipMenuFor(player);
+                if (!player->IsAlive())
+                {
+                    Tell(player, "You must be alive to be buffed.");
+                    break;
+                }
+                for (uint32 spellId : BuffSpells)
+                    player->CastSpell(player, spellId, true);
+                Tell(player, "You have been buffed.");
                 break;
 
             case 3500: // Alliance vs Horde PvP
