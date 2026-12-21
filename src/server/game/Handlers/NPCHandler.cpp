@@ -71,9 +71,6 @@ void WorldSession::HandleTabardVendorActivateOpcode(WorldPacket& recvData)
         return;
     }
 
-#ifndef DISABLE_DRESSNPCS_CORESOUNDS
-    npc->SendMirrorSound(_player, 0);
-#endif
 
     // remove fake death
     if (GetPlayer()->HasUnitState(UNIT_STATE_DIED))
