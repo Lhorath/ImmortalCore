@@ -18,6 +18,8 @@
 #include "WorldSession.h"
 #include "Common.h"
 #include "Config.h"
+#include "Creature.h"
+#include "CreatureOutfit.h"
 #include "DatabaseEnv.h"
 #include "Log.h"
 #include "DBCStores.h"
@@ -519,6 +521,33 @@ void WorldSession::HandleSpellClick(WorldPacket& recvData)
     if (!unit)
         return;
 
+    if (Creature* creature = unit->ToCreature())
+    {
+        if (std::shared_ptr<CreatureOutfit> const & outfit_ptr = creature->GetOutfit())
+        {
+            CreatureOutfit const& outfit = *outfit_ptr;
+            WorldPacket data(SMSG_MIRRORIMAGE_DATA, 68);
+            data << guid;
+            data << uint32(outfit.GetDisplayId());  // displayId
+            data << uint8(outfit.GetRace());        // race
+            data << uint8(outfit.GetGender());      // gender
+            data << uint8(outfit.Class);            // class
+            data << uint8(outfit.skin);             // skin
+            data << uint8(outfit.face);             // face
+            data << uint8(outfit.hair);             // hair
+            data << uint8(outfit.haircolor);        // haircolor
+            data << uint8(outfit.facialhair);       // facialhair
+            data << uint32(outfit.guild);           // guildId
+
+            // item displays
+            for (auto const& slot : CreatureOutfit::item_slots)
+                data << uint32(outfit.outfitdisplays[slot]);
+
+            SendPacket(&data);
+            return;
+        }
+    }
+
     /// @todo Unit::SetCharmedBy: 28782 is not in world but 0 is trying to charm it! -> crash
     if (!unit->IsInWorld())
         return;
@@ -536,86 +565,98 @@ void WorldSession::HandleMirrorImageDataRequest(WorldPacket& recvData)
     if (!unit)
         return;
 
-    if (!unit->HasAuraType(SPELL_AURA_CLONE_CASTER))
-        return;
+    // DressNPCs outfits use the same client mirror-image request as clone-caster units.
+    Creature* creature = unit->ToCreature();
+    std::shared_ptr<CreatureOutfit> outfit = creature ? creature->GetOutfit() : nullptr;
 
-    // Get creator of the unit (SPELL_AURA_CLONE_CASTER does not stack)
-    Unit* creator = unit->GetAuraEffectsByType(SPELL_AURA_CLONE_CASTER).front()->GetCaster();
-    if (!creator)
+    Unit* creator = nullptr;
+    if (unit->HasAuraType(SPELL_AURA_CLONE_CASTER))
+        creator = unit->GetAuraEffectsByType(SPELL_AURA_CLONE_CASTER).front()->GetCaster();
+
+    if (!outfit && !creator)
         return;
 
     WorldPacket data(SMSG_MIRRORIMAGE_DATA, 68);
     data << guid;
-    data << uint32(creator->GetDisplayId());
-    data << uint8(creator->GetRace());
-    data << uint8(creator->GetGender());
-    data << uint8(creator->GetClass());
 
-    if (Player* player = creator->ToPlayer())
+    if (outfit)
     {
-        data << uint8(player->GetSkinId());
-        data << uint8(player->GetFaceId());
-        data << uint8(player->GetHairStyleId());
-        data << uint8(player->GetHairColorId());
-        data << uint8(player->GetFacialStyle());
-        data << uint32(player->GetGuildId());
+        data << uint32(outfit->GetDisplayId());
+        data << uint8(outfit->GetRace());
+        data << uint8(outfit->GetGender());
+        data << uint8(outfit->Class);
+        data << uint8(outfit->skin);
+        data << uint8(outfit->face);
+        data << uint8(outfit->hair);
+        data << uint8(outfit->haircolor);
+        data << uint8(outfit->facialhair);
+        data << uint32(outfit->guild);
 
-        static EquipmentSlots const itemSlots[] =
-        {
-            EQUIPMENT_SLOT_HEAD,
-            EQUIPMENT_SLOT_SHOULDERS,
-            EQUIPMENT_SLOT_BODY,
-            EQUIPMENT_SLOT_CHEST,
-            EQUIPMENT_SLOT_WAIST,
-            EQUIPMENT_SLOT_LEGS,
-            EQUIPMENT_SLOT_FEET,
-            EQUIPMENT_SLOT_WRISTS,
-            EQUIPMENT_SLOT_HANDS,
-            EQUIPMENT_SLOT_BACK,
-            EQUIPMENT_SLOT_TABARD,
-            EQUIPMENT_SLOT_END
-        };
-
-        // Display items in visible slots
-        for (EquipmentSlots const* itr = &itemSlots[0]; *itr != EQUIPMENT_SLOT_END; ++itr)
-        {
-            if (*itr == EQUIPMENT_SLOT_HEAD && player->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_HIDE_HELM))
-                data << uint32(0);
-            else if (*itr == EQUIPMENT_SLOT_BACK && player->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_HIDE_CLOAK))
-                data << uint32(0);
-            else if (Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, *itr))
-            {
-                if (ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(item->GetTransmog()))
-                    data << uint32(itemTemplate->GetDisplayId());
-                else
-                    data << uint32(item->GetDisplayId());
-            }
-            else
-                data << uint32(0);
-        }
+        for (EquipmentSlots slot : CreatureOutfit::item_slots)
+            data << uint32(outfit->outfitdisplays[slot]);
     }
     else
     {
-        // Skip player data for creatures
-        data << uint8(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
-        data << uint32(0);
+        data << uint32(creator->GetDisplayId());
+        data << uint8(creator->GetRace());
+        data << uint8(creator->GetGender());
+        data << uint8(creator->GetClass());
+
+        if (Player* player = creator->ToPlayer())
+        {
+            data << uint8(player->GetSkinId());
+            data << uint8(player->GetFaceId());
+            data << uint8(player->GetHairStyleId());
+            data << uint8(player->GetHairColorId());
+            data << uint8(player->GetFacialStyle());
+            data << uint32(player->GetGuildId());
+
+            static EquipmentSlots const itemSlots[] =
+            {
+                EQUIPMENT_SLOT_HEAD,
+                EQUIPMENT_SLOT_SHOULDERS,
+                EQUIPMENT_SLOT_BODY,
+                EQUIPMENT_SLOT_CHEST,
+                EQUIPMENT_SLOT_WAIST,
+                EQUIPMENT_SLOT_LEGS,
+                EQUIPMENT_SLOT_FEET,
+                EQUIPMENT_SLOT_WRISTS,
+                EQUIPMENT_SLOT_HANDS,
+                EQUIPMENT_SLOT_BACK,
+                EQUIPMENT_SLOT_TABARD,
+                EQUIPMENT_SLOT_END
+            };
+
+            // Display items in visible slots
+            for (EquipmentSlots const* itr = &itemSlots[0]; *itr != EQUIPMENT_SLOT_END; ++itr)
+            {
+                if (*itr == EQUIPMENT_SLOT_HEAD && player->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_HIDE_HELM))
+                    data << uint32(0);
+                else if (*itr == EQUIPMENT_SLOT_BACK && player->HasFlag(PLAYER_FLAGS, PLAYER_FLAGS_HIDE_CLOAK))
+                    data << uint32(0);
+                else if (Item const* item = player->GetItemByPos(INVENTORY_SLOT_BAG_0, *itr))
+                {
+                    if (ItemTemplate const* itemTemplate = sObjectMgr->GetItemTemplate(item->GetTransmog()))
+                        data << uint32(itemTemplate->GetDisplayId());
+                    else
+                        data << uint32(item->GetDisplayId());
+                }
+                else
+                    data << uint32(0);
+            }
+        }
+        else
+        {
+            // Skip player data for non-player clone-caster creators.
+            for (uint8 i = 0; i < 5; ++i)
+                data << uint8(0);
+            for (uint8 i = 0; i < 12; ++i)
+                data << uint32(0);
+        }
     }
 
     SendPacket(&data);
 }
-
 void WorldSession::HandleUpdateProjectilePosition(WorldPacket& recvPacket)
 {
     TC_LOG_DEBUG("network", "WORLD: CMSG_UPDATE_PROJECTILE_POSITION");

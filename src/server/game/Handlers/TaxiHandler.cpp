@@ -22,6 +22,7 @@
 #include "DBCStores.h"
 #include "FlightPathMovementGenerator.h"
 #include "Log.h"
+#include "Map.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"

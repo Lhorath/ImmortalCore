@@ -93,6 +93,7 @@ char constexpr MapDifficultyEntryfmt[] = "diissssssssssssssssxiix";
 char constexpr MovieEntryfmt[] = "nxx";
 char constexpr NamesProfanityEntryfmt[] = "dsi";
 char constexpr NamesReservedEntryfmt[] = "dsi";
+char const NPCSoundsEntryfmt[] = "niiii";
 char constexpr OverrideSpellDatafmt[] = "niiiiiiiiiix";
 char constexpr QuestFactionRewardfmt[] = "niiiiiiiiii";
 char constexpr QuestSortEntryfmt[] = "nxxxxxxxxxxxxxxxxx";

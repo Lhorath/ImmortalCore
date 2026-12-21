@@ -411,6 +411,11 @@ void WorldSession::HandleZoneUpdateOpcode(WorldPacket& recvData)
 
 void WorldSession::HandleSetSelectionOpcode(WorldPackets::Misc::SetSelection& packet)
 {
+#ifndef DISABLE_DRESSNPCS_CORESOUNDS
+    if (packet.Selection.IsAnyTypeCreature())
+        if (Creature* creature = _player->GetMap()->GetCreature(packet.Selection))
+            creature->SendMirrorSound(_player, 0);
+#endif
     _player->SetSelection(packet.Selection);
 
     // Update target of current autoshoot spell
