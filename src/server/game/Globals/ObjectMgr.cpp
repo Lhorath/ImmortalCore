@@ -1037,7 +1037,11 @@ void ObjectMgr::CheckCreatureTemplate(CreatureTemplate const* cInfo)
 
     if (cInfo->Modelid1)
     {
-        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(cInfo->Modelid1);
+        // DressNPCs uses synthetic display IDs. Validate their underlying race display ID,
+        // but keep the synthetic ID in the creature template so Creature::SetDisplayId
+        // can resolve and apply the outfit.
+        uint32 realModelId = GetRealDisplayId(cInfo->Modelid1);
+        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(realModelId);
         if (!displayEntry)
         {
             TC_LOG_ERROR("sql.sql", "Creature (Entry: {}) lists non-existing Modelid1 id ({}), this can crash the client.", cInfo->Entry, cInfo->Modelid1);
@@ -1053,7 +1057,11 @@ void ObjectMgr::CheckCreatureTemplate(CreatureTemplate const* cInfo)
 
     if (cInfo->Modelid2)
     {
-        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(cInfo->Modelid2);
+        // DressNPCs uses synthetic display IDs. Validate their underlying race display ID,
+        // but keep the synthetic ID in the creature template so Creature::SetDisplayId
+        // can resolve and apply the outfit.
+        uint32 realModelId = GetRealDisplayId(cInfo->Modelid2);
+        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(realModelId);
         if (!displayEntry)
         {
             TC_LOG_ERROR("sql.sql", "Creature (Entry: {}) lists non-existing Modelid2 id ({}), this can crash the client.", cInfo->Entry, cInfo->Modelid2);
@@ -1069,7 +1077,11 @@ void ObjectMgr::CheckCreatureTemplate(CreatureTemplate const* cInfo)
 
     if (cInfo->Modelid3)
     {
-        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(cInfo->Modelid3);
+        // DressNPCs uses synthetic display IDs. Validate their underlying race display ID,
+        // but keep the synthetic ID in the creature template so Creature::SetDisplayId
+        // can resolve and apply the outfit.
+        uint32 realModelId = GetRealDisplayId(cInfo->Modelid3);
+        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(realModelId);
         if (!displayEntry)
         {
             TC_LOG_ERROR("sql.sql", "Creature (Entry: {}) lists non-existing Modelid3 id ({}), this can crash the client.", cInfo->Entry, cInfo->Modelid3);
@@ -1085,7 +1097,11 @@ void ObjectMgr::CheckCreatureTemplate(CreatureTemplate const* cInfo)
 
     if (cInfo->Modelid4)
     {
-        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(cInfo->Modelid4);
+        // DressNPCs uses synthetic display IDs. Validate their underlying race display ID,
+        // but keep the synthetic ID in the creature template so Creature::SetDisplayId
+        // can resolve and apply the outfit.
+        uint32 realModelId = GetRealDisplayId(cInfo->Modelid4);
+        CreatureDisplayInfoEntry const* displayEntry = sCreatureDisplayInfoStore.LookupEntry(realModelId);
         if (!displayEntry)
         {
             TC_LOG_ERROR("sql.sql", "Creature (Entry: {}) lists non-existing Modelid4 id ({}), this can crash the client.", cInfo->Entry, cInfo->Modelid4);
