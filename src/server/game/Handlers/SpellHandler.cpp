@@ -648,7 +648,8 @@ void WorldSession::HandleMirrorImageDataRequest(WorldPacket& recvData)
         else
         {
             // Skip player data for non-player clone-caster creators.
-            data << uint8(0);
+            for (uint8 i = 0; i < 5; ++i)
+                data << uint8(0);
             for (uint8 i = 0; i < 12; ++i)
                 data << uint32(0);
         }
